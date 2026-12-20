@@ -1,0 +1,824 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Avodo Cast Sender — Wireless Screen & Camera Casting</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+KR:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    /* ==========================================================================
+       Avodo Cast Sender — Ultra-Minimalist Dark Slate & Emerald Glassmorphism
+       ========================================================================== */
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: 'Inter', 'Noto Sans KR', sans-serif;
+      background:
+        radial-gradient(circle at 15% 15%, rgba(16, 185, 129, 0.16) 0%, transparent 45%),
+        radial-gradient(circle at 85% 80%, rgba(14, 165, 233, 0.12) 0%, transparent 45%),
+        linear-gradient(160deg, #0b1117 0%, #0f1722 50%, #091311 100%);
+      color: #f1f5f9;
+      overflow-x: hidden;
+    }
+
+    .glass-panel {
+      background: rgba(15, 23, 34, 0.72);
+      backdrop-filter: blur(22px);
+      -webkit-backdrop-filter: blur(22px);
+      border: 1px solid rgba(255, 255, 255, 0.11);
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+    }
+
+    .glass-sub {
+      background: rgba(255, 255, 255, 0.045);
+      border: 1px solid rgba(255, 255, 255, 0.09);
+    }
+
+    .code-input:focus {
+      box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.28);
+      border-color: #10b981;
+    }
+
+    video {
+      background: #020617;
+      object-fit: contain;
+    }
+
+    @keyframes fadeSlide {
+      from { opacity: 0; transform: translateY(10px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .animate-enter {
+      animation: fadeSlide 0.28s ease forwards;
+    }
+  </style>
+</head>
+<body class="flex flex-col min-h-screen justify-between">
+
+  <!-- ========================================================================
+       1. Minimal Brand Header
+       ======================================================================== -->
+  <header class="w-full max-w-2xl mx-auto px-4 pt-5 pb-2 flex items-center justify-between gap-3">
+    <div class="flex items-center gap-2.5">
+      <div class="w-10 h-10 rounded-2xl bg-emerald-500/15 border border-emerald-400/40 flex items-center justify-center shadow-inner shrink-0">
+        <svg class="w-5 h-5 text-emerald-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+          <path d="M2 16.1A5 5 0 0 1 5.9 20M2 12.05A9 9 0 0 1 9.95 20M2 8V6a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-6"></path>
+          <line x1="2" y1="20" x2="2.01" y2="20"></line>
+        </svg>
+      </div>
+      <div class="leading-tight">
+        <div class="font-extrabold text-base tracking-tight text-white">Avodo Cast</div>
+        <div class="text-[11px] font-semibold text-emerald-400 tracking-wide uppercase" data-i18n="headerSub">Wireless Sender</div>
+      </div>
+    </div>
+
+    <div class="flex items-center gap-2">
+      <!-- Live Status Pill -->
+      <div id="header-status-pill" class="px-3 py-1.5 rounded-full glass-sub flex items-center gap-2 text-xs font-semibold">
+        <span id="header-status-dot" class="w-2 h-2 rounded-full bg-slate-400"></span>
+        <span id="header-status-text" class="text-slate-300" data-i18n="statusIdle">Ready</span>
+      </div>
+
+      <!-- Instant EN / KO Toggle -->
+      <div class="flex items-center p-1 rounded-xl glass-sub text-xs font-bold">
+        <button id="lang-en-btn" onclick="I18n.setLang('en')" class="px-2.5 py-1 rounded-lg bg-emerald-500 text-white transition">EN</button>
+        <button id="lang-ko-btn" onclick="I18n.setLang('ko')" class="px-2.5 py-1 rounded-lg text-slate-400 hover:text-white transition">KO</button>
+      </div>
+    </div>
+  </header>
+
+  <!-- ========================================================================
+       2. Main Centered Card Container
+       ======================================================================== -->
+  <main class="flex-1 w-full max-w-2xl mx-auto px-4 py-4 flex flex-col justify-center">
+
+    <!-- Error / Notice Banner -->
+    <div id="alert-banner" class="hidden mb-4 p-4 rounded-2xl bg-rose-500/15 border border-rose-400/40 flex flex-col sm:flex-row sm:items-center justify-between gap-3 animate-enter">
+      <div class="flex items-start gap-2.5 text-xs sm:text-sm text-rose-100">
+        <span class="text-base leading-none mt-0.5">⚠️</span>
+        <span id="alert-banner-text" class="leading-relaxed"></span>
+      </div>
+      <div class="flex items-center gap-2 shrink-0 self-end sm:self-center">
+        <button id="alert-retry-btn" onclick="Sender.retryLast()" class="hidden px-3 py-1.5 rounded-xl bg-rose-500 hover:bg-rose-600 text-white text-xs font-bold transition" data-i18n="retryBtn">Retry</button>
+        <button onclick="Sender.hideAlert()" class="px-2.5 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-medium" data-i18n="dismissBtn">Dismiss</button>
+      </div>
+    </div>
+
+    <!-- ======================================================================
+         VIEW A: Connection Setup Card
+         ====================================================================== -->
+    <section id="setup-view" class="glass-panel rounded-3xl p-5 sm:p-7 flex flex-col gap-5 animate-enter">
+      <div class="text-center sm:text-left">
+        <h1 class="text-xl sm:text-2xl font-extrabold text-white tracking-tight" data-i18n="setupTitle">Cast to Avodo Board</h1>
+        <p class="text-xs sm:text-sm text-slate-400 mt-1" data-i18n="setupDesc">Enter the 6-digit code shown on the smartboard to share your screen or camera wirelessly.</p>
+      </div>
+
+      <!-- Presenter / Device Name -->
+      <div class="flex flex-col gap-1.5">
+        <label for="presenter-name" class="text-xs font-semibold text-slate-300" data-i18n="nameLabel">Presenter / Device Name</label>
+        <input id="presenter-name" type="text" maxlength="32" data-i18n-placeholder="namePlaceholder" placeholder="e.g. Alex's Laptop"
+               class="w-full px-4 py-3 rounded-2xl bg-slate-950/60 border border-white/10 text-sm sm:text-base text-white placeholder-slate-500 focus:outline-none focus:border-emerald-400 transition" />
+      </div>
+
+      <!-- Large 6-Digit Board Code Input -->
+      <div class="flex flex-col gap-1.5">
+        <div class="flex items-center justify-between">
+          <label for="board-code" class="text-xs font-semibold text-slate-300" data-i18n="codeLabel">6-Digit Board Code</label>
+          <span class="text-[11px] text-emerald-400/90 font-mono">avodo-board-XXXXXX</span>
+        </div>
+        <input id="board-code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="9"
+               placeholder="000 - 000"
+               class="code-input w-full px-4 py-4 rounded-2xl bg-slate-950/80 border border-white/15 text-center text-3xl sm:text-4xl font-extrabold font-mono tracking-[0.22em] text-emerald-300 placeholder-slate-600 focus:outline-none transition" />
+      </div>
+
+      <!-- Quick Options: Include Audio + Quality Selector -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3.5 rounded-2xl glass-sub">
+        <!-- Include Audio Toggle -->
+        <label class="flex items-center justify-between gap-3 cursor-pointer px-1">
+          <div class="flex items-center gap-2">
+            <span class="text-base">🎙️</span>
+            <span class="text-xs sm:text-sm font-medium text-slate-200" data-i18n="includeAudioLabel">Include Audio</span>
+          </div>
+          <div class="relative inline-flex items-center">
+            <input id="opt-audio" type="checkbox" class="sr-only peer" />
+            <div class="w-11 h-6 bg-slate-700 rounded-full peer peer-checked:bg-emerald-500 transition after:content-[''] after:absolute after:top-0.5 after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:after:translate-x-5"></div>
+          </div>
+        </label>
+
+        <!-- Quality Selector -->
+        <div class="flex items-center justify-between gap-2 px-1 sm:border-l sm:border-white/10 sm:pl-3">
+          <span class="text-xs font-medium text-slate-400" data-i18n="qualityLabel">Quality</span>
+          <div class="flex items-center p-0.5 rounded-xl bg-slate-950/60 border border-white/10 text-xs font-semibold">
+            <button id="qual-720" type="button" onclick="Sender.setQuality('720p')" class="px-2.5 py-1 rounded-lg bg-emerald-500 text-white transition">720p</button>
+            <button id="qual-1080" type="button" onclick="Sender.setQuality('1080p')" class="px-2.5 py-1 rounded-lg text-slate-400 hover:text-white transition">1080p</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Mobile Screen-Share Notice (Shown automatically if getDisplayMedia is unavailable) -->
+      <div id="mobile-screen-notice" class="hidden p-3 rounded-2xl bg-sky-500/15 border border-sky-400/30 text-xs text-sky-200 flex items-center gap-2.5">
+        <span class="text-base">📱</span>
+        <span data-i18n="mobileNotice">Screen sharing is restricted on mobile browsers. Use Camera / Document Visualizer mode below!</span>
+      </div>
+
+      <!-- Two Primary Action Buttons -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+        <button id="btn-share-screen" onclick="Sender.startCasting('screen')"
+                class="group p-4 rounded-2xl bg-gradient-to-br from-emerald-500 to-teal-600 hover:from-emerald-400 hover:to-teal-500 text-white text-left flex items-center gap-3.5 shadow-lg shadow-emerald-950/50 transition active:scale-[0.98]">
+          <div class="w-11 h-11 rounded-xl bg-white/15 flex items-center justify-center text-2xl shrink-0">🖥️</div>
+          <div class="min-w-0">
+            <div class="font-bold text-sm sm:text-base" data-i18n="shareScreenBtn">Share Screen</div>
+            <div class="text-[11px] text-emerald-100/85 truncate" data-i18n="shareScreenSub">Laptop / Desktop Display</div>
+          </div>
+        </button>
+
+        <button id="btn-share-camera" onclick="Sender.startCasting('camera')"
+                class="group p-4 rounded-2xl bg-gradient-to-br from-sky-500/25 to-indigo-500/25 hover:from-sky-500/35 hover:to-indigo-500/35 border border-sky-400/40 text-white text-left flex items-center gap-3.5 shadow-lg transition active:scale-[0.98]">
+          <div class="w-11 h-11 rounded-xl bg-sky-400/20 flex items-center justify-center text-2xl shrink-0">📷</div>
+          <div class="min-w-0">
+            <div class="font-bold text-sm sm:text-base" data-i18n="shareCameraBtn">Share Camera</div>
+            <div class="text-[11px] text-sky-200/85 truncate" data-i18n="shareCameraSub">Phone / Document Visualizer</div>
+          </div>
+        </button>
+      </div>
+    </section>
+
+    <!-- ======================================================================
+         VIEW B: Live Casting View (Replaces Setup Card cleanly when active)
+         ====================================================================== -->
+    <section id="live-view" class="hidden glass-panel rounded-3xl p-4 sm:p-6 flex-col gap-4 animate-enter">
+      <!-- Top Telemetry Bar -->
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div class="flex items-center gap-2">
+          <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-rose-500/20 border border-rose-500/40 text-rose-300 text-xs font-extrabold tracking-wider">
+            <span class="w-2 h-2 rounded-full bg-rose-500 animate-pulse"></span>
+            LIVE
+          </span>
+          <span id="live-board-badge" class="px-2.5 py-1 rounded-full glass-sub font-mono text-xs font-bold text-emerald-300">000 - 000</span>
+        </div>
+
+        <div class="flex items-center gap-2 text-xs font-mono text-slate-300">
+          <span id="live-resolution" class="px-2.5 py-1 rounded-lg bg-slate-950/60 border border-white/10">-- x --</span>
+          <span id="live-timer" class="px-2.5 py-1 rounded-lg bg-slate-950/60 border border-white/10 font-bold text-white">00:00</span>
+        </div>
+      </div>
+
+      <!-- Local Video Preview -->
+      <div class="relative w-full aspect-video rounded-2xl overflow-hidden bg-slate-950 border border-white/10 flex items-center justify-center">
+        <video id="local-preview" autoplay playsinline muted class="w-full h-full"></video>
+        <!-- Paused Overlay -->
+        <div id="paused-overlay" class="hidden absolute inset-0 bg-slate-950/80 backdrop-blur-sm flex flex-col items-center justify-center gap-2">
+          <span class="text-3xl">⏸️</span>
+          <span class="text-sm font-bold text-amber-300" data-i18n="videoPausedOverlay">Video Paused</span>
+        </div>
+      </div>
+
+      <!-- Live Control Bar -->
+      <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+        <!-- Pause / Resume Video -->
+        <button id="ctrl-pause-btn" onclick="Sender.togglePause()" class="p-3 rounded-2xl glass-sub hover:bg-white/10 text-xs sm:text-sm font-semibold flex items-center justify-center gap-1.5 transition">
+          <span id="ctrl-pause-icon">⏸️</span>
+          <span id="ctrl-pause-label" data-i18n="pauseBtn">Pause</span>
+        </button>
+
+        <!-- Mute / Unmute Audio -->
+        <button id="ctrl-mute-btn" onclick="Sender.toggleMute()" class="p-3 rounded-2xl glass-sub hover:bg-white/10 text-xs sm:text-sm font-semibold flex items-center justify-center gap-1.5 transition disabled:opacity-40 disabled:cursor-not-allowed">
+          <span id="ctrl-mute-icon">🔊</span>
+          <span id="ctrl-mute-label" data-i18n="muteBtn">Mute</span>
+        </button>
+
+        <!-- Switch Source / Flip Camera (RTCRtpSender.replaceTrack) -->
+        <button id="ctrl-switch-btn" onclick="Sender.switchSource()" class="p-3 rounded-2xl glass-sub hover:bg-white/10 text-xs sm:text-sm font-semibold flex items-center justify-center gap-1.5 transition">
+          <span>🔄</span>
+          <span id="ctrl-switch-label" data-i18n="switchScreenBtn">Switch</span>
+        </button>
+
+        <!-- Prominent Red Stop Sharing Button -->
+        <button onclick="Sender.stopCasting(true)" class="p-3 rounded-2xl bg-rose-600 hover:bg-rose-500 text-white text-xs sm:text-sm font-bold flex items-center justify-center gap-1.5 shadow-lg shadow-rose-950/50 transition active:scale-95">
+          <span>⏹</span>
+          <span data-i18n="stopBtn">Stop Sharing</span>
+        </button>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- ========================================================================
+       3. Minimal Footer with Collapsible 3-Step Guide
+       ======================================================================== -->
+  <footer class="w-full max-w-2xl mx-auto px-4 pb-6 pt-2">
+    <details class="glass-sub rounded-2xl px-4 py-3 text-xs text-slate-300 group">
+      <summary class="cursor-pointer font-semibold flex items-center justify-between list-none select-none">
+        <span class="flex items-center gap-2">
+          <span class="text-emerald-400">💡</span>
+          <span data-i18n="howToTitle">How to Connect (3 Quick Steps)</span>
+        </span>
+        <span class="opacity-60 group-open:rotate-180 transition-transform">▼</span>
+      </summary>
+      <ol class="mt-3 pt-3 border-t border-white/10 space-y-1.5 text-slate-400 list-decimal pl-5 leading-relaxed">
+        <li data-i18n="step1">Open Avodo Cast (Receiver) on your Avodo OS Board smartboard.</li>
+        <li data-i18n="step2">Enter the 6-digit Cast Code displayed on the board above.</li>
+        <li data-i18n="step3">Tap Share Screen (Laptop) or Share Camera / Visualizer (Phone/Tablet).</li>
+      </ol>
+    </details>
+  </footer>
+
+  <!-- ========================================================================
+       JavaScript Core — PeerJS WebRTC Sender Engine
+       ======================================================================== -->
+  <script>
+    /* ========================================================================
+       1. Bilingual I18n Engine (English Default + Full Korean)
+       ======================================================================== */
+    const I18n = {
+      lang: 'en',
+      dict: {
+        en: {
+          headerSub: 'Wireless Sender',
+          statusIdle: 'Ready',
+          statusConnecting: 'Connecting...',
+          statusLive: 'Casting Live',
+          statusError: 'Error',
+          setupTitle: 'Cast to Avodo Board',
+          setupDesc: 'Enter the 6-digit code shown on the smartboard to share your screen or camera wirelessly.',
+          nameLabel: 'Presenter / Device Name',
+          namePlaceholder: "e.g. Alex's Laptop",
+          codeLabel: '6-Digit Board Code',
+          includeAudioLabel: 'Include Audio',
+          qualityLabel: 'Quality',
+          mobileNotice: 'Screen sharing is restricted on mobile browsers. Use Camera / Document Visualizer mode below!',
+          shareScreenBtn: 'Share Screen',
+          shareScreenSub: 'Laptop / Desktop Display',
+          shareCameraBtn: 'Share Camera',
+          shareCameraSub: 'Phone / Document Visualizer',
+          videoPausedOverlay: 'Video Paused',
+          pauseBtn: 'Pause',
+          resumeBtn: 'Resume',
+          muteBtn: 'Mute',
+          unmuteBtn: 'Unmute',
+          noAudioBtn: 'No Audio',
+          switchScreenBtn: 'Switch Screen',
+          flipCamBtn: 'Flip Camera',
+          stopBtn: 'Stop Sharing',
+          retryBtn: 'Retry',
+          dismissBtn: 'Dismiss',
+          howToTitle: 'How to Connect (3 Quick Steps)',
+          step1: 'Open Avodo Cast (Receiver) on your Avodo OS Board smartboard.',
+          step2: 'Enter the 6-digit Cast Code displayed on the board above.',
+          step3: 'Tap Share Screen (Laptop) or Share Camera / Visualizer (Phone/Tablet).',
+          errInvalidCode: 'Please enter a valid 6-digit Board Code.',
+          errNoScreenApi: 'Screen sharing is not supported on this browser. Try Share Camera instead.',
+          errPermDenied: 'Permission was denied or cancelled. Please allow screen/camera access and try again.',
+          errPeerUnavailable: 'Board not found. Check the 6-digit code and ensure Avodo OS Board is open.',
+          errTimeout: 'Connection timed out. Please verify the Board Code and network connection.',
+          errPeerGeneric: 'Connection error occurred. Please check your internet and retry.',
+          errSwitchFailed: 'Could not switch source. Keeping current stream active.'
+        },
+        ko: {
+          headerSub: '무선 화면 송출기',
+          statusIdle: '연결 대기',
+          statusConnecting: '연결 중...',
+          statusLive: '실시간 송출 중',
+          statusError: '연결 오류',
+          setupTitle: 'Avodo 전자칠판으로 화면 공유',
+          setupDesc: '전자칠판에 표시된 6자리 코드를 입력하여 화면이나 카메라를 무선으로 송출하세요.',
+          nameLabel: '발표자 / 기기 이름',
+          namePlaceholder: '예: 민수의 노트북',
+          codeLabel: '6자리 전자칠판 코드',
+          includeAudioLabel: '오디오 포함',
+          qualityLabel: '화질',
+          mobileNotice: '모바일 브라우저는 화면 공유가 제한됩니다. 아래 카메라 / 실물화상기 모드를 이용해 주세요!',
+          shareScreenBtn: '내 화면 공유',
+          shareScreenSub: '노트북 / PC 전체화면·창',
+          shareCameraBtn: '카메라 / 실물화상기',
+          shareCameraSub: '스마트폰·태블릿 후면 카메라',
+          videoPausedOverlay: '화면 일시정지됨',
+          pauseBtn: '일시정지',
+          resumeBtn: '다시 재생',
+          muteBtn: '음소거',
+          unmuteBtn: '소리 켜기',
+          noAudioBtn: '오디오 없음',
+          switchScreenBtn: '화면 전환',
+          flipCamBtn: '카메라 전환',
+          stopBtn: '공유 중지',
+          retryBtn: '재시도',
+          dismissBtn: '닫기',
+          howToTitle: '연결 방법 (3단계 빠른 가이드)',
+          step1: '전자칠판에서 Avodo Cast (수신기) 화면을 열어주세요.',
+          step2: '칠판에 표시된 6자리 연결 코드를 위에 입력하세요.',
+          step3: '노트북은 [내 화면 공유], 스마트폰은 [카메라 / 실물화상기]를 누르세요.',
+          errInvalidCode: '올바른 6자리 전자칠판 코드를 입력해 주세요.',
+          errNoScreenApi: '현재 브라우저에서는 화면 공유를 지원하지 않습니다. 카메라 모드를 이용해 주세요.',
+          errPermDenied: '화면 또는 카메라 권한이 거부되었거나 취소되었습니다. 권한을 허용한 뒤 다시 시도하세요.',
+          errPeerUnavailable: '해당 코드의 전자칠판을 찾을 수 없습니다. 6자리 코드와 칠판 연결 상태를 확인하세요.',
+          errTimeout: '연결 시간이 초과되었습니다. 코드와 네트워크 상태를 확인한 뒤 다시 시도하세요.',
+          errPeerGeneric: '네트워크 연결 오류가 발생했습니다. 잠시 후 다시 시도해 주세요.',
+          errSwitchFailed: '소스를 전환하지 못했습니다. 기존 송출을 유지합니다.'
+        }
+      },
+
+      t(key) {
+        return this.dict[this.lang][key] || key;
+      },
+
+      setLang(lang) {
+        this.lang = lang;
+        document.documentElement.lang = lang;
+        document.getElementById('lang-en-btn').className = lang === 'en'
+          ? 'px-2.5 py-1 rounded-lg bg-emerald-500 text-white transition'
+          : 'px-2.5 py-1 rounded-lg text-slate-400 hover:text-white transition';
+        document.getElementById('lang-ko-btn').className = lang === 'ko'
+          ? 'px-2.5 py-1 rounded-lg bg-emerald-500 text-white transition'
+          : 'px-2.5 py-1 rounded-lg text-slate-400 hover:text-white transition';
+        this.apply();
+      },
+
+      apply() {
+        document.querySelectorAll('[data-i18n]').forEach(el => {
+          el.textContent = this.t(el.getAttribute('data-i18n'));
+        });
+        document.querySelectorAll('[data-i18n-placeholder]').forEach(el => {
+          el.placeholder = this.t(el.getAttribute('data-i18n-placeholder'));
+        });
+        Sender.refreshDynamicLabels();
+      }
+    };
+
+    /* ========================================================================
+       2. Avodo Cast Sender Controller (WebRTC / PeerJS)
+       ======================================================================== */
+    const Sender = {
+      peer: null,
+      call: null,
+      dataConn: null,
+      localStream: null,
+      mode: 'screen',        // 'screen' | 'camera'
+      quality: '720p',       // '720p' | '1080p'
+      facingMode: 'environment', // Default rear camera on mobile
+      paused: false,
+      muted: false,
+      status: 'idle',        // 'idle' | 'connecting' | 'live' | 'error'
+      lastAttemptMode: null,
+      connectTimeout: null,
+      timerInterval: null,
+      startTime: 0,
+
+      init() {
+        // Restore last used presenter name
+        const savedName = localStorage.getItem('avodo_sender_name');
+        const nameInput = document.getElementById('presenter-name');
+        if (savedName) nameInput.value = savedName;
+        nameInput.addEventListener('input', () => {
+          localStorage.setItem('avodo_sender_name', nameInput.value.trim());
+        });
+
+        // Auto-format 6-digit Board Code as XXX - XXX
+        const codeInput = document.getElementById('board-code');
+        codeInput.addEventListener('input', () => {
+          const digits = codeInput.value.replace(/\D/g, '').slice(0, 6);
+          codeInput.value = digits.length > 3 ? `${digits.slice(0, 3)} - ${digits.slice(3)}` : digits;
+        });
+
+        // Auto-fill from URL query (?code=XXXXXX)
+        const params = new URLSearchParams(window.location.search);
+        const urlCode = (params.get('code') || '').replace(/\D/g, '').slice(0, 6);
+        if (urlCode.length > 0) {
+          codeInput.value = urlCode.length > 3 ? `${urlCode.slice(0, 3)} - ${urlCode.slice(3)}` : urlCode;
+        }
+
+        // Detect mobile / missing getDisplayMedia support
+        const hasDisplayMedia = !!(navigator.mediaDevices && navigator.mediaDevices.getDisplayMedia);
+        if (!hasDisplayMedia) {
+          document.getElementById('mobile-screen-notice').classList.remove('hidden');
+          const btn = document.getElementById('btn-share-screen');
+          btn.classList.add('opacity-50');
+        }
+
+        // Clean disconnect on page unload
+        window.addEventListener('beforeunload', () => this.stopCasting(false));
+
+        I18n.apply();
+      },
+
+      getCleanCode() {
+        return document.getElementById('board-code').value.replace(/\D/g, '');
+      },
+
+      setQuality(q) {
+        this.quality = q;
+        document.getElementById('qual-720').className = q === '720p'
+          ? 'px-2.5 py-1 rounded-lg bg-emerald-500 text-white transition'
+          : 'px-2.5 py-1 rounded-lg text-slate-400 hover:text-white transition';
+        document.getElementById('qual-1080').className = q === '1080p'
+          ? 'px-2.5 py-1 rounded-lg bg-emerald-500 text-white transition'
+          : 'px-2.5 py-1 rounded-lg text-slate-400 hover:text-white transition';
+      },
+
+      setStatus(status) {
+        this.status = status;
+        const dot = document.getElementById('header-status-dot');
+        const txt = document.getElementById('header-status-text');
+        if (status === 'live') {
+          dot.className = 'w-2 h-2 rounded-full bg-rose-500 animate-pulse';
+          txt.className = 'text-rose-300';
+          txt.textContent = I18n.t('statusLive');
+        } else if (status === 'connecting') {
+          dot.className = 'w-2 h-2 rounded-full bg-amber-400 animate-pulse';
+          txt.className = 'text-amber-300';
+          txt.textContent = I18n.t('statusConnecting');
+        } else if (status === 'error') {
+          dot.className = 'w-2 h-2 rounded-full bg-rose-500';
+          txt.className = 'text-rose-400';
+          txt.textContent = I18n.t('statusError');
+        } else {
+          dot.className = 'w-2 h-2 rounded-full bg-emerald-400';
+          txt.className = 'text-slate-300';
+          txt.textContent = I18n.t('statusIdle');
+        }
+      },
+
+      showAlert(msg, allowRetry = false) {
+        document.getElementById('alert-banner-text').textContent = msg;
+        document.getElementById('alert-retry-btn').classList.toggle('hidden', !allowRetry);
+        document.getElementById('alert-banner').classList.remove('hidden');
+      },
+
+      hideAlert() {
+        document.getElementById('alert-banner').classList.add('hidden');
+      },
+
+      retryLast() {
+        if (this.lastAttemptMode) this.startCasting(this.lastAttemptMode);
+      },
+
+      getVideoConstraints(mode) {
+        const is1080 = this.quality === '1080p';
+        if (mode === 'screen') {
+          return {
+            width: { ideal: is1080 ? 1920 : 1280 },
+            height: { ideal: is1080 ? 1080 : 720 },
+            frameRate: { ideal: 30 }
+          };
+        }
+        return {
+          facingMode: { ideal: this.facingMode },
+          width: { ideal: is1080 ? 1920 : 1280 },
+          height: { ideal: is1080 ? 1080 : 720 }
+        };
+      },
+
+      async startCasting(mode) {
+        this.hideAlert();
+        this.lastAttemptMode = mode;
+
+        const cleanCode = this.getCleanCode();
+        if (cleanCode.length !== 6) {
+          this.showAlert(I18n.t('errInvalidCode'), false);
+          document.getElementById('board-code').focus();
+          return;
+        }
+
+        if (mode === 'screen' && !(navigator.mediaDevices && navigator.mediaDevices.getDisplayMedia)) {
+          this.showAlert(I18n.t('errNoScreenApi'), false);
+          return;
+        }
+
+        const includeAudio = document.getElementById('opt-audio').checked;
+        const presenterName = document.getElementById('presenter-name').value.trim()
+          || (mode === 'screen' ? 'Presenter Laptop' : 'Mobile Visualizer');
+
+        this.mode = mode;
+        this.setStatus('connecting');
+
+        // 1. Capture local media stream
+        try {
+          if (mode === 'screen') {
+            this.localStream = await navigator.mediaDevices.getDisplayMedia({
+              video: this.getVideoConstraints('screen'),
+              audio: includeAudio
+            });
+          } else {
+            this.localStream = await navigator.mediaDevices.getUserMedia({
+              video: this.getVideoConstraints('camera'),
+              audio: includeAudio
+            });
+          }
+        } catch (err) {
+          console.warn('Media capture failed:', err);
+          this.setStatus('idle');
+          this.showAlert(I18n.t('errPermDenied'), true);
+          return;
+        }
+
+        // Bind browser's built-in "Stop sharing" bar handler
+        const vTrack = this.localStream.getVideoTracks()[0];
+        if (vTrack) {
+          vTrack.onended = () => this.stopCasting(true);
+        }
+
+        // 2. Connect to PeerJS and call 'avodo-board-' + cleanCode
+        const targetPeerId = `avodo-board-${cleanCode}`;
+        this.connectAndCall(targetPeerId, cleanCode, presenterName, mode);
+      },
+
+      connectAndCall(targetPeerId, cleanCode, presenterName, mode) {
+        if (!window.Peer) {
+          this.cleanupMediaAndPeer();
+          this.setStatus('error');
+          this.showAlert(I18n.t('errPeerGeneric'), true);
+          return;
+        }
+
+        if (this.peer) {
+          try { this.peer.destroy(); } catch {}
+        }
+
+        const peer = new Peer({
+          config: {
+            iceServers: [
+              { urls: 'stun:stun.l.google.com:19302' },
+              { urls: 'stun:stun1.l.google.com:19302' }
+            ]
+          }
+        });
+        this.peer = peer;
+
+        // 12-second connection timeout safeguard
+        clearTimeout(this.connectTimeout);
+        this.connectTimeout = setTimeout(() => {
+          if (this.status === 'connecting') {
+            this.cleanupMediaAndPeer();
+            this.setStatus('error');
+            this.showAlert(I18n.t('errTimeout'), true);
+          }
+        }, 12000);
+
+        peer.on('open', () => {
+          // Open lightweight data channel for clean stop signaling
+          try {
+            this.dataConn = peer.connect(targetPeerId, { reliable: true });
+          } catch {}
+
+          // Initiate WebRTC media call matching Avodo Screen Receiver metadata
+          this.call = peer.call(targetPeerId, this.localStream, {
+            metadata: { name: presenterName, source: mode, type: mode }
+          });
+
+          if (!this.call) {
+            clearTimeout(this.connectTimeout);
+            this.cleanupMediaAndPeer();
+            this.setStatus('error');
+            this.showAlert(I18n.t('errPeerUnavailable'), true);
+            return;
+          }
+
+          // Enter Live Casting View once signaling begins cleanly
+          clearTimeout(this.connectTimeout);
+          this.enterLiveView(cleanCode);
+
+          this.call.on('close', () => {
+            if (this.status === 'live') this.stopCasting(false);
+          });
+
+          this.call.on('error', () => {
+            this.stopCasting(false);
+            this.setStatus('error');
+            this.showAlert(I18n.t('errPeerGeneric'), true);
+          });
+        });
+
+        peer.on('error', (err) => {
+          clearTimeout(this.connectTimeout);
+          console.error('PeerJS error:', err);
+          this.cleanupMediaAndPeer();
+          this.setStatus('error');
+          if (err.type === 'peer-unavailable') {
+            this.showAlert(I18n.t('errPeerUnavailable'), true);
+          } else {
+            this.showAlert(I18n.t('errPeerGeneric'), true);
+          }
+        });
+      },
+
+      enterLiveView(cleanCode) {
+        this.paused = false;
+        this.muted = false;
+        this.setStatus('live');
+
+        document.getElementById('setup-view').classList.add('hidden');
+        const liveView = document.getElementById('live-view');
+        liveView.classList.remove('hidden');
+        liveView.classList.add('flex');
+
+        document.getElementById('live-board-badge').textContent = `${cleanCode.slice(0, 3)} - ${cleanCode.slice(3)}`;
+        document.getElementById('paused-overlay').classList.add('hidden');
+
+        const vid = document.getElementById('local-preview');
+        vid.srcObject = this.localStream;
+        vid.onloadedmetadata = () => this.updateResolution();
+
+        // Audio button availability
+        const hasAudio = this.localStream.getAudioTracks().length > 0;
+        const muteBtn = document.getElementById('ctrl-mute-btn');
+        muteBtn.disabled = !hasAudio;
+
+        this.refreshDynamicLabels();
+
+        // Start elapsed duration timer (MM:SS)
+        this.startTime = Date.now();
+        clearInterval(this.timerInterval);
+        document.getElementById('live-timer').textContent = '00:00';
+        this.timerInterval = setInterval(() => {
+          const sec = Math.floor((Date.now() - this.startTime) / 1000);
+          const mm = String(Math.floor(sec / 60)).padStart(2, '0');
+          const ss = String(sec % 60).padStart(2, '0');
+          document.getElementById('live-timer').textContent = `${mm}:${ss}`;
+          this.updateResolution();
+        }, 1000);
+      },
+
+      updateResolution() {
+        const vid = document.getElementById('local-preview');
+        if (vid && vid.videoWidth > 0) {
+          document.getElementById('live-resolution').textContent = `${vid.videoWidth} × ${vid.videoHeight}`;
+        }
+      },
+
+      togglePause() {
+        if (!this.localStream) return;
+        const vTrack = this.localStream.getVideoTracks()[0];
+        if (!vTrack) return;
+        this.paused = !this.paused;
+        vTrack.enabled = !this.paused;
+        document.getElementById('paused-overlay').classList.toggle('hidden', !this.paused);
+        this.refreshDynamicLabels();
+      },
+
+      toggleMute() {
+        if (!this.localStream) return;
+        const aTrack = this.localStream.getAudioTracks()[0];
+        if (!aTrack) return;
+        this.muted = !this.muted;
+        aTrack.enabled = !this.muted;
+        this.refreshDynamicLabels();
+      },
+
+      async switchSource() {
+        if (!this.localStream) return;
+        try {
+          let newStream;
+          if (this.mode === 'screen') {
+            newStream = await navigator.mediaDevices.getDisplayMedia({
+              video: this.getVideoConstraints('screen'),
+              audio: false
+            });
+          } else {
+            this.facingMode = this.facingMode === 'environment' ? 'user' : 'environment';
+            newStream = await navigator.mediaDevices.getUserMedia({
+              video: this.getVideoConstraints('camera'),
+              audio: false
+            });
+          }
+
+          const newVideoTrack = newStream.getVideoTracks()[0];
+          const oldVideoTrack = this.localStream.getVideoTracks()[0];
+
+          // Seamless track replacement via RTCRtpSender.replaceTrack
+          if (this.call && this.call.peerConnection) {
+            const sender = this.call.peerConnection.getSenders().find(s => s.track && s.track.kind === 'video');
+            if (sender) await sender.replaceTrack(newVideoTrack);
+          }
+
+          newVideoTrack.enabled = !this.paused;
+          newVideoTrack.onended = () => this.stopCasting(true);
+
+          if (oldVideoTrack) {
+            this.localStream.removeTrack(oldVideoTrack);
+            oldVideoTrack.stop();
+          }
+          this.localStream.addTrack(newVideoTrack);
+
+          const vid = document.getElementById('local-preview');
+          vid.srcObject = this.localStream;
+          setTimeout(() => this.updateResolution(), 300);
+        } catch (err) {
+          console.warn('Source switch cancelled/failed:', err);
+          this.showAlert(I18n.t('errSwitchFailed'), false);
+        }
+      },
+
+      stopCasting(notifyBoard = true) {
+        clearTimeout(this.connectTimeout);
+        clearInterval(this.timerInterval);
+
+        if (notifyBoard && this.dataConn && this.dataConn.open) {
+          try { this.dataConn.send({ type: 'stop' }); } catch {}
+        }
+
+        this.cleanupMediaAndPeer();
+
+        document.getElementById('local-preview').srcObject = null;
+        document.getElementById('live-view').classList.add('hidden');
+        document.getElementById('live-view').classList.remove('flex');
+        document.getElementById('setup-view').classList.remove('hidden');
+
+        this.setStatus('idle');
+      },
+
+      cleanupMediaAndPeer() {
+        if (this.localStream) {
+          this.localStream.getTracks().forEach(t => {
+            t.onended = null;
+            t.stop();
+          });
+          this.localStream = null;
+        }
+        if (this.call) {
+          try { this.call.close(); } catch {}
+          this.call = null;
+        }
+        if (this.dataConn) {
+          try { this.dataConn.close(); } catch {}
+          this.dataConn = null;
+        }
+        if (this.peer) {
+          try { this.peer.destroy(); } catch {}
+          this.peer = null;
+        }
+      },
+
+      refreshDynamicLabels() {
+        this.setStatus(this.status);
+
+        // Pause / Resume label
+        document.getElementById('ctrl-pause-icon').textContent = this.paused ? '▶️' : '⏸️';
+        document.getElementById('ctrl-pause-label').textContent = this.paused ? I18n.t('resumeBtn') : I18n.t('pauseBtn');
+
+        // Mute / Unmute label
+        const hasAudio = this.localStream && this.localStream.getAudioTracks().length > 0;
+        if (!hasAudio) {
+          document.getElementById('ctrl-mute-icon').textContent = '🔇';
+          document.getElementById('ctrl-mute-label').textContent = I18n.t('noAudioBtn');
+        } else {
+          document.getElementById('ctrl-mute-icon').textContent = this.muted ? '🔇' : '🔊';
+          document.getElementById('ctrl-mute-label').textContent = this.muted ? I18n.t('unmuteBtn') : I18n.t('muteBtn');
+        }
+
+        // Switch Screen / Flip Camera label
+        document.getElementById('ctrl-switch-label').textContent = this.mode === 'screen'
+          ? I18n.t('switchScreenBtn')
+          : I18n.t('flipCamBtn');
+      }
+    };
+
+    window.onload = () => Sender.init();
+  </script>
+</body>
+</html>
